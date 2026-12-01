@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>llocal</title>
+<link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="/vendor/xterm.css">
+<script src="/vendor/xterm.js"></script>
+<script src="/vendor/addon-fit.js"></script>
+<link rel="stylesheet" href="/web/app.css">
+<script>document.documentElement.dataset.theme = localStorage.getItem('llocal-theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');</script>
+</head>
+<body>
+<aside>
+  <h1><img src="/icon.png" alt="" draggable="false">llocal<button type="button" class="drawer-close" data-close-drawer title="Close">×</button></h1>
+  <div class="status-bar"><div class="note status-readings" id="statusReadings" title="Processor and graphics card power together (screen, disk and memory not measured) · power|temperature|fan per chip"></div><button type="button" class="status-button settings-button" onclick="openSettings()" title="Settings">⚙</button><button type="button" class="status-button" onclick="shutDown()" title="Stop all models, tool servers, terminals and jobs">⏻</button></div>
+  <div class="private-note" id="privateNote" hidden><span>Private session: nothing is saved. Pictures stay in memory, prompts are not remembered; ending it or closing llocal wipes it all.</span><button type="button" id="endPrivateDrawer">End private session</button></div>
+  <h2 class="swap-address" title="The address where other programs reach the models through llama-swap (OpenAI-compatible); a request names the model by its handle on the card">Serving at <code>LLAMA_SWAP_ADDRESS</code></h2>
+  <div class="served-models" id="servedModels"></div>
+  <div class="queue" id="queue" hidden></div>
+  <div id="models"></div>
+</aside>
+<main>
+  <div class="resizer columns" style="left:-3px" data-size="--aside-width" data-axis="x" data-direction="1" data-min="220" data-max="520" title="Drag to resize, double-click to reset"></div>
+  <div class="topbar"><button type="button" class="drawer-button" data-drawer="aside" title="Show or hide the models">☰</button><span id="topbar">No model running. Start one on the left.</span><button type="button" class="private-lock" data-drawer="aside" title="Private session"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></button><button type="button" id="clearChat" hidden title="Clear this session">Clear</button><button id="endPrivate" hidden title="End the private session">×</button><button type="button" class="drawer-button" data-drawer="side" title="Show or hide the sessions">▤</button></div>
+  <div class="chat-scroll" id="chatScroll">
+  <div class="session-top">
+    <div class="focus" id="focus" hidden></div>
+    <div class="strip" id="strip" hidden></div>
+    <div class="resizer rows" style="bottom:0" data-size="--focus-height" data-axis="y" data-direction="1" data-min="120" data-max="4000" title="Drag to resize the picture, double-click to reset"></div>
+  </div>
+  <div class="log" id="log"></div>
+  </div>
+  <form class="dock" id="form" novalidate autocomplete="off">
+    <div class="settings-panel" id="settingsPanel" hidden></div>
+    <div class="resizable" id="consolePanel" hidden>
+      <div class="resizer rows" style="top:-7px" data-size="--console-height" data-axis="y" data-direction="-1" data-min="60" data-max="700" title="Drag to resize, double-click to reset"></div>
+      <pre class="console" id="console"></pre>
+    </div>
+    <div class="selection-bar" id="selectionBar" hidden></div>
+    <div class="follow-ups" id="followUps" hidden></div>
+    <div class="composer">
+      <div class="command-menu" id="commandMenu" hidden></div>
+      <div class="render-panel" id="renderPanel" role="dialog" aria-label="Render settings" hidden>
+        <div class="render-head">
+          <b>Render settings</b>
+          <span class="render-estimate" id="renderEstimate" title="Measured on this PC, after the model is loaded; the first picture after a switch of model adds the loading"></span>
+          <button type="button" class="render-close" id="renderClose" aria-label="Close render settings">×</button>
+        </div>
+        <fieldset class="render-models" id="renderModels">
+          <legend>Model</legend>
+          <label class="render-model"><input type="radio" name="pictureModelChoice" value="moss"><b>MOSS · detailed</b><span>Many guided steps: most detail, slowest.</span></label>
+          <label class="render-model"><input type="radio" name="pictureModelChoice" value="moss-fast"><b>MOSS · fast</b><span>A distilled 4-step LoRA: seconds, simpler pictures.</span></label>
+          <label class="render-model"><input type="radio" name="pictureModelChoice" value="qwen"><b>Qwen-Image · Turbo</b><span>8 fixed steps: clean lettering, and it changes a picture by editing it.</span></label>
+          <label class="render-model"><input type="radio" name="pictureModelChoice" value="qwen-full"><b>Qwen-Image · full</b><span>The model Turbo was distilled from, in 40 steps: more like a real photograph, edits too, about four times Turbo's time.</span></label>
+        </fieldset>
+        <input type="hidden" id="pictureModel" value="moss">
+        <p class="render-note" id="combineNote" hidden>Several refs are always combined by Qwen-Image, Turbo or full: it sees every ref and keeps what you do not mention.</p>
+        <p class="render-note" id="storyNote" hidden>The first scene is drawn with these settings; every next scene by Qwen-Image (full when picked, otherwise Turbo) from the scene before, so people and style carry over.</p>
+        <div class="render-fields">
+          <label class="render-field" id="stepsField"><span>Steps <output id="stepsValue"></output></span>
+            <input type="range" id="steps" min="8" max="80" step="1" value="25">
+            <small>How often the model refines the noise into the picture. More steps: finer detail and longer; past about 40 little changes.</small></label>
+          <label class="render-field" id="cfgField"><span>Guidance (CFG) <output id="cfgValue"></output></span>
+            <input type="range" id="cfg" min="1" max="9" step="0.5" value="2.5">
+            <small>How strictly it follows the prompt. Higher: more literal and contrasty; too high burns the colors. At 1 each step is about twice as fast.</small></label>
+          <label class="render-field" id="samplerField"><span>Sampler</span>
+            <select id="sampler">
+              <option value="er_sde">er_sde: detailed (default)</option>
+              <option value="euler">euler: plain and smooth</option>
+              <option value="dpmpp_2m">dpmpp_2m: crisp</option>
+              <option value="res_multistep">res_multistep: steady</option>
+            </select>
+            <small>The method that takes each step from noise towards the picture.</small></label>
+          <label class="render-field render-check" id="cacheField"><span>Step cache</span>
+            <span class="check-row"><input type="checkbox" id="stepCache" checked> skip steps that barely change (EasyCache)</span>
+            <small>About a quarter faster. In side-by-side tests on this PC the pictures looked the same, lettering included.</small></label>
+          <p class="render-fixed" id="samplingNote" hidden></p>
+          <label class="render-field" id="denoiseField"><span>Denoise <output id="changeStrengthValue"></output></span>
+            <input type="range" id="changeStrength" min="0.3" max="1" step="0.05" value="0.85">
+            <small id="denoiseHint"></small></label>
+          <p class="render-note" id="qwenEditNote" hidden>Qwen-Image edits the selected picture: it keeps everything you do not mention, so there is no denoise to set.</p>
+          <div class="render-field" id="seedField"><span>Seed</span>
+            <div class="seed-row">
+              <label><input type="checkbox" id="fixedSeed"> fixed</label>
+              <input type="number" id="seed" min="0" max="4294967295" value="4242" aria-label="Seed">
+              <button type="button" id="newSeed" title="Roll a new seed">🎲</button>
+            </div>
+            <small id="seedHint"></small></div>
+        </div>
+        <div class="render-foot"><button type="button" id="renderReset">Back to defaults</button></div>
+      </div>
+      <div class="ghost" id="ghost" aria-hidden="true"></div>
+      <textarea id="input" placeholder="Type a message" autocomplete="off" disabled></textarea>
+      <div class="composer-row">
+      <div class="options composer-tools">
+      <button type="button" class="model-pill" id="modelPill" data-drawer="aside" title="Pick another model"></button>
+      <label class="upload-button icon" id="attachButton" title="Attach a document (PDF, Word, text, Markdown, HTML, code)">📎<input type="file" id="attach" accept=".pdf,.docx,.txt,.md,.markdown,.csv,.json,.html,.htm,.py,.js,.ts,.yaml,.yml,.xml,.log,image/*" multiple hidden></label>
+      <span id="pictureOptions" class="options" hidden>
+        <label class="upload-button icon" title="Add pictures from this device (on the PC you can also paste with Ctrl+V or drop files)">+<input type="file" id="upload" accept="image/*" multiple hidden></label>
+        <label class="upload-button icon touch-only" title="Take a photo (not saved on the phone)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><input type="file" id="camera" accept="image/*" capture="environment" hidden></label>
+        <select id="output" title="What to make">
+          <option value="png">Picture</option>
+          <option value="mp4">Video</option>
+          <option value="gif">GIF</option>
+          <option value="story">Story</option>
+        </select>
+        <select id="count"></select>
+        <span id="clipOptions" class="options" hidden>
+          <label title="At most 5 s, the video model's limit">Length <input type="number" id="clipSeconds" min="0.5" max="5" step="0.5" value="5"> s</label>
+          <select id="clipFps">
+            <option value="24">24 fps (smooth)</option>
+            <option value="16">16 fps (faster, slower motion)</option>
+            <option value="12">12 fps (fastest, choppy)</option>
+          </select>
+        </span>
+        <select id="promptHelp">
+          <option value="exact" selected>Use my words exactly</option>
+          <option value="details">Add details to my words</option>
+          <option value="creative">Add details and ideas</option>
+        </select>
+        <button type="button" class="render-chip" id="renderChip" aria-controls="renderPanel" aria-expanded="false" title="Render settings: model, steps, guidance, sampler, denoise and seed"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span id="renderSummary"></span></button>
+        <span class="options">
+          <select id="shape">
+            <option value="keep">Keep size</option>
+            <option value="1024x1024">Square</option>
+            <option value="1344x768">Landscape</option>
+            <option value="768x1344">Portrait</option>
+            <option value="custom">Custom size</option>
+          </select>
+          <label id="customSize" hidden><input type="number" id="customWidth" min="256" max="2048" step="16" value="1216"> ×
+            <input type="number" id="customHeight" min="256" max="2048" step="16" value="832"> px</label>
+        </span>
+      </span>
+      <span class="spacer"></span>
+      <label class="tools-toggle" id="toolsToggle" title="Let the model search the web and read pages"><input type="checkbox" id="useTools" checked> Tools</label>
+      <button type="button" id="settingsToggle" onclick="toggleSettings()">Settings</button>
+      <button type="button" id="consoleToggle" onclick="toggleConsole()">Console</button>
+      </div>
+      <button type="button" class="talk" id="talk" hidden title="Talk: click, speak, click again; the answer is read aloud"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+      <button class="primary" id="send" disabled title="Send"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+      </div>
+    </div>
+  </form>
+  <div class="terminal-panel" id="terminalPanel" hidden>
+    <div class="terminal-head"><span id="terminalName"></span><button type="button" class="close" data-close-terminal title="Close this terminal and end its program">× Close</button></div>
+    <div class="terminal-box" id="terminalBox"></div>
+    <div class="terminal-keys" id="terminalKeys"><button data-key="\u001b">Esc</button><button data-key="\t">Tab</button><button data-key="\u0003">Ctrl+C</button><button data-key="\u001b[A">↑</button><button data-key="\u001b[B">↓</button><button data-key="\u001b[D">←</button><button data-key="\u001b[C">→</button><button data-key="\r">Enter</button></div>
+  </div>
+  <div class="session-start" id="sessionStart" hidden></div>
+  <div class="switch-note" id="switchNote" hidden><span id="switchText"></span><button type="button" id="switchDismiss" title="Keep the current model">×</button></div>
+</main>
+<section class="gallery" id="chatList">
+  <div class="resizer columns" style="left:-3px" data-size="--gallery-width" data-axis="x" data-direction="-1" data-min="180" data-max="900" title="Drag to resize, double-click to reset"></div>
+  <div class="gallery-head"><h2 style="margin:0" id="chatListTitle">Sessions</h2><button id="openFolder" class="pc-only" onclick="fetch('/api/pictures/open-folder', { method: 'POST' })">Pictures folder</button><button type="button" class="drawer-close" data-close-drawer title="Close">×</button></div>
+  <div class="chats" id="chats"></div>
+</section>
+<div class="panel" id="phonePanel" hidden>
+  <div class="panel-box">
+    <div class="panel-head"><h2 style="margin:0">Phone link</h2><button type="button" onclick="el('phonePanel').hidden = true" title="Close">×</button></div>
+    <div id="phoneBody"></div>
+  </div>
+</div>
+<div class="panel" id="settings" hidden>
+  <div class="panel-box">
+    <div class="panel-head"><h2 style="margin:0">Settings</h2><button type="button" onclick="el('settings').hidden = true" title="Close">×</button></div>
+    <div id="settingsBody"></div>
+  </div>
+</div>
+<div class="fullscreen" id="fullscreen" hidden title="× or Esc to close, arrow keys to move, space for the slideshow, mouse wheel to zoom"><button type="button" class="fullscreen-close" title="Close">×</button><div class="slideshow"><button type="button" id="slideshowPlay" title="Slideshow through the pictures of this session (space)">▶</button><input type="range" id="slideshowSpeed" min="1" max="15" step="1" value="3" title="Seconds per picture"><span id="slideshowSeconds">3 s</span></div><img alt=""><video muted loop autoplay playsinline hidden></video><div class="fullscreen-label" id="fullscreenLabel"></div></div>
+<script src="/web/app.js"></script>
+</body>
+</html>

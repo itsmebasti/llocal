@@ -1,0 +1,11 @@
+{
+  "servers": {
+    "llocal-features": {
+      "name": "llocal features",
+      "command": "{llocal}",
+      "args": ["features"],
+      "chat": false,
+      "agents": true
+    }
+  }
+}

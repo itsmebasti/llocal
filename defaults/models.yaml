@@ -1,0 +1,28 @@
+{
+  "logLevel": "info",
+  "captureBuffer": 0,
+  "macros": {
+    "llama-server": "${env.LOCALAPPDATA}\\llama.cpp\\bin\\llama-server.exe --host 127.0.0.1 --port 8090 -np 1 -fa on --jinja --no-slots --no-webui"
+  },
+  "models": {
+    "gemma4": {
+      "name": "Gemma 4 E4B",
+      "cmd": "${llama-server} -m ${env.LOCALAPPDATA}\\llama.cpp\\models\\gemma-4-E4B_q4_0-it.gguf --alias gemma4 -ctk q8_0 -ctv q8_0 -c 32768",
+      "ttl": 0,
+      "metadata": {
+        "kind": "text",
+        "note": "The starter model: small and quick, fits most graphics cards.",
+        "badges": [
+          "Dense",
+          "4-bit (QAT)",
+          "32k context"
+        ],
+        "download": {
+          "repo": "google/gemma-4-E4B-it-qat-q4_0-gguf",
+          "file": "gemma-4-E4B_q4_0-it.gguf"
+        }
+      },
+      "proxy": "http://127.0.0.1:8090"
+    }
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "agents": {
+    "opencode": {
+      "name": "OpenCode",
+      "command": "opencode --model llocal/{model}",
+      "env": {
+        "OPENCODE_CONFIG": "{config_file}"
+      },
+      "config": {
+        "$schema": "https://opencode.ai/config.json",
+        "provider": {
+          "llocal": {
+            "npm": "@ai-sdk/openai-compatible",
+            "name": "llocal (llama-swap)",
+            "options": {
+              "baseURL": "{llama_swap}/v1"
+            },
+            "models": {
+              "{model}": {
+                "name": "{model}"
+              }
+            }
+          }
+        }
+      },
+      "mcp": "opencode"
+    },
+    "claude": {
+      "name": "Claude Code",
+      "command": "claude --model {model}",
+      "env": {
+        "ANTHROPIC_BASE_URL": "{llama_swap}",
+        "ANTHROPIC_AUTH_TOKEN": "local",
+        "ANTHROPIC_MODEL": "{model}",
+        "ANTHROPIC_DEFAULT_HAIKU_MODEL": "{model}",
+        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
+      },
+      "mcp": "claude"
+    }
+  }
+}

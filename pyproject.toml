@@ -1,0 +1,5 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = ["e2e: drives the page in a browser (needs Playwright)", "eval: sends prompts to a real local model"]
+addopts = "-m 'not e2e and not eval'"
